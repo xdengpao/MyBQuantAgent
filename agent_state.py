@@ -1,18 +1,35 @@
-from typing import Annotated, List, TypedDict
+from typing import Annotated, List, TypedDict, Dict, Any
 
 from langchain_core.messages import BaseMessage
 
 
 class IndicatorAgentState(TypedDict):
-    """State type for the Indicator Agent including messages, input data, and analysis result."""
+    """State type for the Indicator Agent including multiple timeframe analysis."""
 
-    kline_data: Annotated[
-        dict, "OHLCV dictionary used for computing technical indicators"
+    # Multi-timeframe data
+    multi_timeframe_data: Annotated[
+        Dict[str, dict], "OHLCV dictionary for multiple timeframes"
     ]
-    time_frame: Annotated[str, "time period for k line data provided"]
-    stock_name: Annotated[dict, "stock name for prompt"]
+    time_frames: Annotated[
+        List[str], "list of time periods for multi-timeframe analysis"
+    ]
+    stock_name: Annotated[str, "stock name for prompt"]
 
-    # Indicator Agent Tools output values (explicitly added per indicator)
+    # Single timeframe data (for backward compatibility)
+    kline_data: Annotated[dict, "OHLCV dictionary for primary timeframe"]
+    time_frame: Annotated[str, "primary time period"]
+
+    # Multi-timeframe Indicator Agent Tools output values
+    multi_timeframe_indicators: Annotated[
+        Dict[str, Dict[str, List[float]]],
+        "Technical indicators for each timeframe"
+    ]
+    multi_timeframe_reports: Annotated[
+        Dict[str, str],
+        "Indicator analysis reports for each timeframe"
+    ]
+
+    # Single timeframe indicators (for backward compatibility)
     rsi: Annotated[List[float], "Relative Strength Index values"]
     macd: Annotated[List[float], "MACD line values"]
     macd_signal: Annotated[List[float], "MACD signal line values"]
@@ -22,46 +39,38 @@ class IndicatorAgentState(TypedDict):
     roc: Annotated[List[float], "Rate of Change values"]
     willr: Annotated[List[float], "Williams %R values"]
     indicator_report: Annotated[
-        str, "Final indicator agent summary report to be used by downstream agents"
+        str, "Final indicator agent summary report"
     ]
 
-    # Pattern Agent
-    pattern_image: Annotated[
-        str, "Base64-encoded K-line chart for pattern recognition agent use"
-    ]
-    pattern_image_filename: Annotated[
-        str, "Local file path to saved K-line chart image"
-    ]
-    pattern_image_description: Annotated[
-        str, "Brief description of the generated K-line image"
-    ]
-    pattern_report: Annotated[
-        str, "Final pattern agent summary report to be used by downstream agents"
+    # Multi-timeframe Pattern Agent
+    multi_timeframe_patterns: Annotated[
+        Dict[str, Dict[str, str]],
+        "Pattern analysis for each timeframe"
     ]
 
-    # Trend Agent
-    trend_image: Annotated[
-        str,
-        "Base64-encoded trend-annotated candlestick (K-line) chart for trend recognition agent use",
+    # Single timeframe patterns (for backward compatibility)
+    pattern_image: Annotated[str, "Base64-encoded K-line chart"]
+    pattern_image_filename: Annotated[str, "Local file path to saved K-line chart image"]
+    pattern_image_description: Annotated[str, "Brief description of the generated K-line image"]
+    pattern_report: Annotated[str, "Final pattern agent summary report"]
+
+    # Multi-timeframe Trend Agent
+    multi_timeframe_trends: Annotated[
+        Dict[str, Dict[str, Any]],
+        "Trend analysis for each timeframe"
     ]
-    trend_image_filename: Annotated[
-        str, "Local file path to saved trendline-enhanced K-line chart image"
-    ]
-    trend_image_description: Annotated[
-        str,
-        "Brief description of the chart, including presence of support/resistance lines and visual characteristics",
-    ]
-    trend_report: Annotated[
-        str,
-        "Final trend analysis summary, describing structure, directional bias, and technical observations for downstream agents",
-    ]
+
+    # Single timeframe trends (for backward compatibility)
+    trend_image: Annotated[str, "Base64-encoded trend-annotated candlestick chart"]
+    trend_image_filename: Annotated[str, "Local file path to saved trendline-enhanced chart"]
+    trend_image_description: Annotated[str, "Brief description of the chart"]
+    trend_report: Annotated[str, "Final trend analysis summary"]
 
     # Final analysis and messaging context
     analysis_results: Annotated[str, "Computed result of the analysis or decision"]
-    messages: Annotated[
-        List[BaseMessage], "List of chat messages used in LLM prompt construction"
-    ]
+    messages: Annotated[List[BaseMessage], "List of chat messages"]
     decision_prompt: Annotated[str, "decision prompt for reflection"]
-    final_trade_decision: Annotated[
-        str, "Final BUY or SELL decision made after analyzing indicators"
+    final_trade_decision: Annotated[str, "Final BUY or SELL decision"]
+    multi_timeframe_summary: Annotated[
+        str, "Comprehensive analysis summary across all timeframes"
     ]
