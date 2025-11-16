@@ -185,10 +185,17 @@ class WebTradingAnalyzer:
             print(f"DataFrame shape: {df.shape}")
 
             # Prepare data for analysis
+            # if len(df) > 49:
+            #     df_slice = df.tail(49).iloc[:-3]
+            # else:
+            #     df_slice = df.tail(45)
+            # 或者至少保留更多数据
             if len(df) > 49:
-                df_slice = df.tail(49).iloc[:-3]
+                df_slice = df.tail(49)  # 只取最后49条，不去掉最后3条
             else:
-                df_slice = df.tail(45)
+                df_slice = df.copy()
+
+
 
             # Ensure DataFrame has the expected structure
             required_columns = ["Datetime", "Open", "High", "Low", "Close"]

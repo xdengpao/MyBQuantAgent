@@ -254,13 +254,14 @@ def analyze_ashare(stock_code: str = "600036", interval: str = "1h", days: int =
         print("\n警告: 未设置 OPENAI_API_KEY 环境变量")
         print("请运行: export OPENAI_API_KEY='your_api_key_here'")
         print("注意: 如果使用DashScope，请将DashScope API Key设置为OPENAI_API_KEY")
-        return
+
     
     # 检查当前使用的LLM配置
     from default_config import DEFAULT_CONFIG
     base_url = DEFAULT_CONFIG.get("base_url")
     agent_model = DEFAULT_CONFIG.get("agent_llm_model", "gpt-4o-mini")
     graph_model = DEFAULT_CONFIG.get("graph_llm_model", "gpt-4o")
+    api_key = DEFAULT_CONFIG.get("api_key")
     
     print(f"\nAPI密钥: {api_key[:10]}... (已设置)")
     if base_url:
