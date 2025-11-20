@@ -1,32 +1,66 @@
+
+# config.py
 import os
-from dataclasses import dataclass
-from typing import Optional
 
+# ==================== API 配置 ====================
 
-@dataclass
-class BinanceConfig:
-    # API配置
-    API_KEY: str = os.getenv('BINANCE_API_KEY', '')
-    API_SECRET: str = os.getenv('BINANCE_API_SECRET', '')
+# 从环境变量读取API密钥（优先），或直接在下方填写
+API_KEY = 'HXqvbl2Hq2krQs4CGrdygA5sl1oFAHhiOK0Flfkj4TAqyxon918Hk8s04gLmoeQ40'
+API_SECRET = 'GmiVh99ekKavPECx5sX8syDmYWCX93vEH2l9m6nTisfy91Irgvxly5pmWm9od1Ox0'
 
-    # 基础URL
-    SPOT_BASE_URL: str = 'https://api.binance.com'
-    FUTURES_BASE_URL: str = 'https://fapi.binance.com'
-    TESTNET_BASE_URL: str = 'https://testnet.binance.vision'
+# 是否使用测试网络（True/False）
+TESTNET = os.environ.get('BINANCE_TESTNET', 'False').lower() == 'False'
 
-    # WebSocket URL
-    SPOT_WS_URL: str = 'wss://stream.binance.com:9443/ws'
-    FUTURES_WS_URL: str = 'wss://fstream.binance.com/ws'
+# ==================== 网络配置 ====================
+# 时间同步偏移量（自动同步，无需手动修改）
+TIME_OFFSET = 0
 
-    # 是否使用测试网络
-    USE_TESTNET: bool = False
+# WebSocket重连间隔（秒）
+WEBSOCKET_RECONNECT_INTERVAL = 5
 
-    # 重试配置
-    MAX_RETRIES: int = 3
-    RETRY_DELAY: float = 1.0
+# WebSocket ping间隔（秒）- 保持连接活跃
+WEBSOCKET_PING_INTERVAL = 30
 
-    # 请求超时
-    TIMEOUT: int = 10
+# WebSocket ping超时（秒）
+WEBSOCKET_PING_TIMEOUT = 60
 
+# ==================== 缓存配置 ====================
+# 价格缓存过期时间（秒）- 防止使用过期价格
+PRICE_CACHE_EXPIRE = 30
 
-config = BinanceConfig()
+# ==================== 交易默认配置 ====================
+# 默认市场类型（spot/futures）
+DEFAULT_MARKET_TYPE = "spot"
+
+# 默认交易对列表
+DEFAULT_SYMBOLS = ["AVAXUSDT", "ETHUSDT", "BNBUSDT"]
+
+# 默认止损配置（开启/关闭，百分比）
+DEFAULT_ENABLE_STOP_LOSS = True
+DEFAULT_STOP_LOSS_PERCENT = 2.0
+
+# 默认止盈配置（开启/关闭，百分比）
+DEFAULT_ENABLE_TAKE_PROFIT = True
+DEFAULT_TAKE_PROFIT_PERCENT = 5.0
+
+# 市场监控检查间隔（秒）
+DEFAULT_CHECK_INTERVAL = 60
+
+# ==================== WebSocket URL配置（无需修改） ====================
+# 现货WebSocket URL
+SPOT_WS_URL = "wss://stream.binance.com:9443/ws"
+TESTNET_SPOT_WS_URL = "wss://testnet.binance.vision/ws"
+
+# 合约WebSocket URL
+FUTURES_WS_URL = "wss://fstream.binance.com/ws"
+TESTNET_FUTURES_WS_URL = "wss://testnet.binancefuture.com/ws"
+
+# ==================== API基础URL（无需修改） ====================
+# 现货API基础URL
+SPOT_API_BASE_URL = "https://api.binance.com"
+TESTNET_SPOT_API_BASE_URL = "https://testnet.binance.vision"
+
+# 合约API基础URL
+FUTURES_API_BASE_URL = "https://fapi.binance.com"
+TESTNET_FUTURES_API_BASE_URL = "https://testnet.binancefuture.com"
+
