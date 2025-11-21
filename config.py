@@ -6,7 +6,7 @@ import os
 
 # 从环境变量读取API密钥（优先），或直接在下方填写
 API_KEY = 'HXqvbl2Hq2krQs4CGrdygA5sl1oFAHhiOK0Flfkj4TAqyxon918Hk8s04gLmoeQ40'
-API_SECRET = 'GmiVh99ekKavPECx5sX8syDmYWCX93vEH2l9m6nTisfy91Irgvxly5pmWm9od1Ox0'
+API_SECRET = 'GmiVh99ekKavPECx5sX8syDmYWCX93vEH2l9m6nTisfy191Irgvxly5pmWm9od1Ox0'
 
 # 是否使用测试网络（True/False）
 TESTNET = os.environ.get('BINANCE_TESTNET', 'False').lower() == 'False'
@@ -44,7 +44,7 @@ DEFAULT_ENABLE_TAKE_PROFIT = True
 DEFAULT_TAKE_PROFIT_PERCENT = 5.0
 
 # 市场监控检查间隔（秒）
-DEFAULT_CHECK_INTERVAL = 60
+DEFAULT_CHECK_INTERVAL = 20
 
 # ==================== WebSocket URL配置（无需修改） ====================
 # 现货WebSocket URL
@@ -54,6 +54,12 @@ TESTNET_SPOT_WS_URL = "wss://testnet.binance.vision/ws"
 # 合约WebSocket URL
 FUTURES_WS_URL = "wss://fstream.binance.com/ws"
 TESTNET_FUTURES_WS_URL = "wss://testnet.binancefuture.com/ws"
+
+
+# 主网用户数据流WebSocket URL
+USER_DATA_WS_URL = "wss://stream.binance.com:9443/ws"
+# 测试网用户数据流WebSocket URL（现货）
+TESTNET_USER_DATA_WS_URL = "wss://testnet.binance.vision/ws"
 
 # ==================== API基础URL（无需修改） ====================
 # 现货API基础URL

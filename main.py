@@ -600,6 +600,98 @@ class PriceWebSocketManager:
         return None
 
 
+# 用户数据流WebSocket管理器（处理订单、余额更新事件）
+class UserDataWebSocketManager:
+    def __init__(self, spot_client: SpotClient):
+        self.spot_client = spot_client
+        self.testnet = config.TESTNET
+        self.listen_key = None
+
+        # 主网/测试网用户数据流URL
+        if self.testnet:
+            self.ws_url = config.TESTNET_USER_DATA_WS_URL
+        else:
+            self.ws_url = config.USER_DATA_WS_URL
+
+        self.is_running = False
+        self.loop = None
+        self.thread = None
+        self.handlers = []  # 注册的用户数据处理器
+
+    def start(self, listen_key: str):
+        if not self.is_running:
+            self.listen_key = listen_key
+            self.is_running = True
+            self.thread = threading.Thread(target=self._run_event_loop, daemon=True)
+            self.thread.start()
+            logger.info(f"用户数据流WebSocket管理器已启动，URL: {self.ws_url}/{self.listen_key[:10]}...")
+
+    def stop(self):
+        self.is_running = False
+        if self.loop and self.loop.is_running():
+            self.loop.call_soon_threadsafe(self.loop.stop)
+        if self.thread and self.thread.is_alive():
+            self.thread.join(timeout=10)
+        logger.info("用户数据流WebSocket管理器已停止")
+
+    def register_handler(self, handler):
+        """注册用户数据处理器（处理订单、余额更新）"""
+        if handler not in self.handlers:
+            self.handlers.append(handler)
+            logger.info("已注册用户数据处理器")
+
+    def _run_event_loop(self):
+        self.loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self.loop)
+        self.loop.run_until_complete(self._user_data_ws_connection())
+
+    async def _user_data_ws_connection(self):
+        while self.is_running and self.listen_key:
+            websocket = None
+            try:
+                # 连接用户数据流WebSocket（URL格式：wss://.../ws/{listen_key}）
+                full_url = f"{self.ws_url}/{self.listen_key}"
+                websocket = await websockets.connect(
+                    full_url,
+                    ping_interval=config.WEBSOCKET_PING_INTERVAL,
+                    ping_timeout=config.WEBSOCKET_PING_TIMEOUT
+                )
+                logger.info(f"用户数据流WebSocket已连接: {full_url[:-20]}...")  # 隐藏部分listen_key
+
+                async for message in websocket:
+                    if not self.is_running:
+                        break
+                    self._handle_ws_message(message)
+
+            except websockets.exceptions.ConnectionClosedError as e:
+                logger.warning(f"用户数据流WebSocket连接关闭: {e}")
+            except websockets.exceptions.ConnectionFailed as e:
+                logger.error(f"用户数据流WebSocket连接失败: {e}")
+            except Exception as e:
+                logger.error(f"用户数据流WebSocket异常: {e}", exc_info=True)
+            finally:
+                if websocket:
+                    await websocket.close()
+                    logger.info("用户数据流WebSocket已断开")
+
+                if self.is_running:
+                    logger.info(f"{config.WEBSOCKET_RECONNECT_INTERVAL}秒后尝试重连用户数据流WebSocket...")
+                    await asyncio.sleep(config.WEBSOCKET_RECONNECT_INTERVAL)
+
+    def _handle_ws_message(self, message: str):
+        """解析用户数据流消息，分发给注册的处理器"""
+        try:
+            data = json.loads(message)
+            logger.debug(f"收到用户数据流消息: {json.dumps(data, indent=2)}")  # 调试用
+
+            # 遍历所有处理器，分发消息
+            for handler in self.handlers:
+                handler(data)
+        except json.JSONDecodeError:
+            logger.error(f"用户数据流消息解析失败: {message}")
+        except Exception as e:
+            logger.error(f"处理用户数据流消息异常: {e}", exc_info=True)
+
 # 交易管理器（保持不变）
 class AdvancedTradingManager:
     def __init__(self, spot_client: SpotClient, futures_client: FuturesClient):
@@ -611,6 +703,8 @@ class AdvancedTradingManager:
         self.subscribed_symbols = set()
         self.user_data_handlers = []
         self.price_ws_manager = PriceWebSocketManager(spot_client, futures_client)
+        # 新增：用户数据流WebSocket管理器
+        self.user_data_ws_manager = UserDataWebSocketManager(spot_client)
 
     def start_monitoring(self):
         self.is_monitoring = True
@@ -620,10 +714,13 @@ class AdvancedTradingManager:
     def stop_monitoring(self):
         self.is_monitoring = False
         self.price_ws_manager.stop()
+        self.user_data_ws_manager.stop()  # 停止用户数据流
         logger.info("停止监控市场行情")
 
     def subscribe_user_data(self, listen_key: str, handler):
         self.user_data_handlers.append(handler)
+        self.user_data_ws_manager.register_handler(handler)  # 注册到用户数据流管理器
+        self.user_data_ws_manager.start(listen_key)  # 启动用户数据流WebSocket
         logger.info("已注册用户数据处理器")
 
     def get_current_price(self, symbol: str, market_type: str = 'spot') -> float:
@@ -816,8 +913,9 @@ class BinanceTradingApp:
         logger.info(f"订单列表状态: {list_status_type} - {list_order_status}")
 
     def _handle_account_position(self, data: Dict[str, Any]):
-        """修复投资组合价值计算"""
+        """修复投资组合价值计算：确保价格获取成功"""
         balances = data.get('B', [])
+        logger.debug(f"WebSocket收到持仓更新: {json.dumps(balances, indent=2)}")
         total_value = 0.0
 
         for balance in balances:
@@ -829,17 +927,22 @@ class BinanceTradingApp:
             if total > 1e-8:
                 if asset in ['USDT', 'BUSD', 'USDC']:
                     asset_price = 1.0
+                    asset_value = total * asset_price
+                    logger.info(f"资产 {asset} - 数量: {total:.2f} - 价值: {asset_value:.2f} USDT")
                 else:
                     symbol = f"{asset}USDT"
-                    asset_price = self.trading_manager.get_current_price(symbol, 'spot')
+                    # 优先从价格缓存获取，避免重复请求API
+                    asset_price = self.trading_manager.price_ws_manager.get_cached_price(symbol, 'spot')
+                    if not asset_price:
+                        asset_price = self.trading_manager.get_current_price(symbol, 'spot')  # 兜底用REST API
+                    asset_value = total * asset_price if asset_price > 0 else 0.0
+                    logger.info(
+                        f"资产 {asset}({symbol}) - 数量: {total:.6f} - 当前价: {asset_price:.2f} USDT - 价值: {asset_value:.2f} USDT")
 
-                asset_value = total * asset_price
                 total_value += asset_value
 
-                logger.info(f"资产: {asset} - 可用: {free} - 锁定: {locked} - 价值: {asset_value:.2f} USDT")
-
-        self.portfolio_value = total_value
-        logger.info(f"投资组合总价值: {total_value:.2f} USDT")
+        self.portfolio_value = round(total_value, 2)
+        logger.info(f"投资组合总价值（WebSocket更新）: {self.portfolio_value:.2f} USDT")
 
     def _handle_balance_change(self, data: Dict[str, Any]):
         asset = data.get('a')
@@ -931,22 +1034,26 @@ class BinanceTradingApp:
             return False
 
     def _load_current_positions(self):
-        """修复持仓加载逻辑"""
+        """修复持仓加载逻辑：使用REST API完整字段名"""
         try:
             logger.info("正在加载当前持仓...")
             balance_data = self.spot_client.get_balance()
             balances = balance_data.get('balances', [])
+            logger.debug(f"REST API返回的所有资产余额: {json.dumps(balances, indent=2)}")  # 调试用
 
             with self.position_lock:
                 for balance in balances:
-                    asset = balance.get('a')
-                    free = float(balance.get('f', 0))
-                    locked = float(balance.get('l', 0))
+                    # 修复：使用REST API的完整字段名（asset/free/locked）
+                    asset = balance.get('asset')
+                    free = float(balance.get('free', 0))
+                    locked = float(balance.get('locked', 0))
                     total = free + locked
 
+                    # 排除稳定币，只处理其他资产
                     if asset not in ['USDT', 'BUSD', 'USDC'] and total > 1e-8:
-                        symbol = f"{asset}USDT"
+                        symbol = f"{asset}USDT"  # 构造交易对（如AVAX→AVAXUSDT）
                         current_price = self.trading_manager.get_current_price(symbol, 'spot')
+
                         if current_price > 0:
                             self.positions[symbol] = {
                                 'buy_price': current_price,
@@ -954,11 +1061,14 @@ class BinanceTradingApp:
                                 'buy_time': int(time.time()),
                                 'status': 'holding'
                             }
-                            logger.info(f"加载持仓: {symbol} - 数量: {total} - 当前价: {current_price:.2f} USDT")
+                            logger.info(
+                                f"加载持仓: {symbol} - 可用: {free:.6f} - 锁定: {locked:.6f} - 总数量: {total:.6f} - 当前价: {current_price:.2f} USDT")
+                        else:
+                            logger.warning(f"无法获取 {symbol} 的当前价格，跳过该持仓")
 
-            logger.info(f"当前总持仓数: {len(self.positions)}")
+                logger.info(f"当前总持仓数: {len(self.positions)}")
         except Exception as e:
-            logger.error(f"加载持仓失败: {e}")
+            logger.error(f"加载持仓失败: {e}", exc_info=True)
 
     def start(self):
         if not self.initialize():
@@ -1024,19 +1134,25 @@ class BinanceTradingApp:
             return {}
 
     def get_usdt_balance(self) -> float:
-        """修复USDT余额获取"""
+        """修复USDT余额获取：使用REST API完整字段名"""
         try:
             balance_data = self.spot_client.get_balance()
             balances = balance_data.get('balances', [])
+            logger.debug(f"REST API返回的所有资产余额: {json.dumps(balances, indent=2)}")  # 调试用
+
             for balance in balances:
-                if balance.get('a') == 'USDT':
-                    free_balance = float(balance.get('f', 0))
-                    locked_balance = float(balance.get('l', 0))
-                    logger.debug(f"USDT可用余额: {free_balance:.2f}, 锁定余额: {locked_balance:.2f}")
+                # 修复：使用REST API的完整字段名（asset/free/locked）
+                asset = balance.get('asset')
+                if asset == 'USDT':
+                    free_balance = float(balance.get('free', 0))
+                    locked_balance = float(balance.get('locked', 0))
+                    logger.info(f"USDT余额 - 可用: {free_balance:.2f} USDT, 锁定: {locked_balance:.2f} USDT")
                     return free_balance  # 返回可用余额（用于交易）
+
+            logger.warning("未在REST API返回的余额中找到USDT资产")
             return 0.0
         except Exception as e:
-            logger.error(f"获取USDT余额失败: {e}")
+            logger.error(f"获取USDT余额失败: {e}", exc_info=True)
             return 0.0
 
     def place_spot_order(self, symbol: str, side: str, order_type: str,
